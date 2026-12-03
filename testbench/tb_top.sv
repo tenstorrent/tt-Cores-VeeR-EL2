@@ -81,6 +81,7 @@ module tb_top
     logic                       timer_int;
     logic                       soft_int;
 
+    logic        [31:0]         reset_vector;
     logic        [31:0]         nmi_vector;
     logic        [31:1]         jtag_id;
 
@@ -3723,6 +3724,7 @@ module tb_top
         jtag_id[27:12] = '0;
         jtag_id[11:1]  = 11'h45;
         nmi_assert_int = 0;
+        reset_vector   = `RV_RESET_VEC;
         nmi_vector     = 32'hee000000;
 
         $readmemh(program_hex_path, lmem.mem);

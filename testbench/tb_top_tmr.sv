@@ -2218,7 +2218,6 @@ veer_wrapper rvtop_wrapper (
     .rst_l                  (rst_l_combined ),
     .dbg_rst_l              (porst_l       ),
     .clk                    (core_clk      ),
-    .rst_vec                (`RV_RESET_VEC >> 1), // rst_vec is [31:1]
     .nmi_int                (nmi_int       ),
     .nmi_vec                (32'hEE000000),
     .jtag_id                (jtag_id[31:1]),
