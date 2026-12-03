@@ -939,6 +939,7 @@ import el2_pkg::*;
 
     el2_tmr_complex #(.pt(pt)) tmr_complex(
         .clk(clk),
+        .rst_vec(dmi_rst_vec),
         .mem_export(el2_mem_export),
         .icache_export(el2_icache_export),
         .*
