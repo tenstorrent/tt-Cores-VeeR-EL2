@@ -1,0 +1,102 @@
+name: VeeR-EL2 Bazel-Rules-HDL Flow
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  run-bazel-rules-hdl-pnr:
+    name: Run EL2 Bazel-Rules-HDL Place and Route Flow
+    runs-on: [ self-hosted, Linux, X64, gcp-custom-runners ]
+    permissions:
+      contents: read
+      id-token: write
+    container: ghcr.io/antmicro/cores-veer-el2:bazelenv-2026-11-26
+    strategy:
+      fail-fast: false
+      matrix:
+        bus:
+          - name: AXI
+            config: axi4
+          - name: AHB
+            config: ahb_lite
+    env:
+      DEBIAN_FRONTEND: "noninteractive"
+      GHA_MACHINE_TYPE: n2-standard-16
+
+    steps:
+      - name: Setup repository
+        uses: actions/checkout@v6
+        with:
+          path: Cores-VeeR-EL2
+          submodules: recursive
+
+      - uses: google-github-actions/auth@v2
+        id: gcp-auth
+        with:
+          service_account: ${{ secrets.GCP_SA }}
+          workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+          cleanup_credentials: true
+          create_credentials_file: true
+          export_environment_variables: false
+
+      - name: Bazel setup
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-version: v1.30.0
+          bazelisk-cache: true
+          cache-save: true
+          external-cache: true
+          repository-cache: true
+          module-root: "$GITHUB_WORKSPACE/Cores-VeeR-EL2"
+          bazelrc: |
+            build --incompatible_strict_action_env
+            build --google_credentials=${{ steps.gcp-auth.outputs.credentials_file_path }}
+            build --remote_cache=https://storage.googleapis.com/gha-runners-bazel-cache-cores-veer-el2
+            build --color=yes
+
+      - name: Run EL2 ${{ matrix.bus.name }} Place and Route Flow
+        run: |
+          cd "$GITHUB_WORKSPACE/Cores-VeeR-EL2"
+          git status
+          bazel build //:veer_el2_place_and_route_asap7_${{ matrix.bus.config }} //:veer_el2_gds_asap7_${{ matrix.bus.config }}
+
+      - name: Upload EL2 ${{ matrix.bus.name }} place and route results
+        uses: actions/upload-artifact@v7
+        with:
+          name: veer_el2_place_and_route_asap7_${{ matrix.bus.config }}
+          path: |
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__floorplan.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__place_pins.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__pdn_generation.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__global_placement.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__repair.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__resizing.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__clock_tree_synthesis.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}__global_routing.log
+            Cores-VeeR-EL2/bazel-bin/veer_el2_place_and_route_asap7_${{ matrix.bus.config }}_report.textproto
+            Cores-VeeR-EL2/bazel-bin/veer_el2_gds_asap7_${{ matrix.bus.config }}.gds
+            Cores-VeeR-EL2/bazel-bin/veer_el2_die_shot_${{ matrix.bus.config }}.png
+          if-no-files-found: error
+
+      - name: Collect EL2 ${{ matrix.bus.name }} metrics
+        if: success() || failure()
+        run: |
+          mkdir -p metrics
+          find -L Cores-VeeR-EL2/bazel-bin Cores-VeeR-EL2/bazel-out -name '*report.json' -exec cp {} metrics/ \; 2>/dev/null || true
+          echo "${{ job.status }}" > metrics/job_status
+
+      - name: Upload EL2 ${{ matrix.bus.name }} metrics
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veer_el2_metrics_${{ matrix.bus.config }}
+          path: metrics/
+          if-no-files-found: warn

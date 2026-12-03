@@ -13,6 +13,8 @@ import el2_pkg::*;
    input logic scan_mode,
    /*pragma coverage on*/
 
+   output logic reset_delayed, // Reset detection
+
    //rst_vec is supposed to be connected to constant in the top level
    /*pragma coverage off*/
    input logic [31:1] rst_vec, // reset vector, from core pins
@@ -156,6 +158,7 @@ import el2_pkg::*;
    output logic o_cpu_halt_ack, // halt req ack
    output logic o_cpu_run_ack, // run req ack
    output logic o_debug_mode_status, // Core to the PMU that core is in debug mode. When core is in debug mode, the PMU should refrain from sendng a halt or run request
+   output logic resume_halt, // Exit PMU/FW halt
 
    /*pragma coverage off*/
    input logic [31:4] core_id, // Core ID
@@ -168,6 +171,9 @@ import el2_pkg::*;
    output logic mpc_debug_halt_ack, // Halt ack
    output logic mpc_debug_run_ack, // Run ack
    output logic debug_brkpt_status, // debug breakpoint
+
+   output logic take_halt,          // Enter halt state
+   output logic resume_debug_halt,  // Exit debug hal
 
    output logic [3:0] dec_tlu_meicurpl, // to PIC
    output logic [3:0] dec_tlu_meipt, // to PIC
@@ -209,14 +215,15 @@ import el2_pkg::*;
    output logic [31:0] dec_tlu_mtval_wb1, // MTVAL value
 
    // feature disable from mfdc
-   output logic  dec_tlu_external_ldfwd_disable, // disable external load forwarding
-   output logic  dec_tlu_sideeffect_posted_disable,  // disable posted stores to side-effect address
-   output logic  dec_tlu_core_ecc_disable, // disable core ECC
-   output logic  dec_tlu_bpred_disable,           // disable branch prediction
-   output logic  dec_tlu_wb_coalescing_disable,   // disable writebuffer coalescing
-   output logic  dec_tlu_pipelining_disable,      // disable pipelining
-   output logic  dec_tlu_trace_disable,           // disable trace
-   output logic [2:0]  dec_tlu_dma_qos_prty,    // DMA QoS priority coming from MFDC [18:16]
+   output logic  dec_tlu_external_ldfwd_disable,    // disable external load forwarding
+   output logic  dec_tlu_sideeffect_posted_disable, // disable posted stores to side-effect address
+   output logic  dec_tlu_core_ecc_disable,          // disable core ECC
+   output logic  dec_tlu_dccm_wr_readback_disable,  // disable DCCM write-readback check
+   output logic  dec_tlu_bpred_disable,             // disable branch prediction
+   output logic  dec_tlu_wb_coalescing_disable,     // disable writebuffer coalescing
+   output logic  dec_tlu_pipelining_disable,        // disable pipelining
+   output logic  dec_tlu_trace_disable,             // disable trace
+   output logic [2:0]  dec_tlu_dma_qos_prty,        // DMA QoS priority coming from MFDC [18:16]
 
    // clock gating overrides from mcgc
    output logic  dec_tlu_misc_clk_override, // override misc clock domain gating

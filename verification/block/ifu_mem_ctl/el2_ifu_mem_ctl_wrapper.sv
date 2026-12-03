@@ -111,15 +111,13 @@ module el2_ifu_mem_ctl_wrapper
     output logic ic_rd_en,  // Icache read  enable.
 
     output logic [pt.ICACHE_BANKS_WAY-1:0] [70:0]               ic_wr_data,           // Data to fill to the Icache. With ECC
-    input  logic [63:0]               ic_rd_data ,          // Data read from Icache. 2x64bits + parity bits. F2 stage. With ECC
+    input  logic [141:0]                   ic_rd_data ,         // Raw way-muxed ECC/parity word pair, physical bank order {bank1, bank0} (bank select+rotate+check done core-side). F2 stage.
     input  logic [70:0]               ic_debug_rd_data ,          // Data read from Icache. 2x64bits + parity bits. F2 stage. With ECC
     input logic [25:0] ictag_debug_rd_data,  // Debug icache tag.
     output logic [70:0] ic_debug_wr_data,  // Debug wr cache.
     output logic [70:0] ifu_ic_debug_rd_data,  // debug data read
 
 
-    input logic [pt.ICACHE_BANKS_WAY-1:0] ic_eccerr,  //
-    input logic [pt.ICACHE_BANKS_WAY-1:0] ic_parerr,
 
     output logic [  pt.ICACHE_INDEX_HI:3] ic_debug_addr,       // Read/Write addresss to the Icache.
     output logic                          ic_debug_rd_en,      // Icache debug rd
@@ -157,8 +155,6 @@ module el2_ifu_mem_ctl_wrapper
     output logic iccm_dma_sb_error,  // Single Bit ECC error from a DMA access
     output logic [1:0] ic_fetch_val_f,  // valid bytes for fetch. To the Aligner.
     output logic [31:0] ic_data_f,  // Data read from Icache or ICCM. To the Aligner.
-    output logic [63:0] ic_premux_data,  // Premuxed data to be muxed with Icache data
-    output logic ic_sel_premux_data,  // Select premux data.
 
     /////  Debug
     // Icache/tag debug read/write packet
