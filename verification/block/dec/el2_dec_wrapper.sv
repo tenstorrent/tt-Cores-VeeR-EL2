@@ -8,6 +8,8 @@ module el2_dec_wrapper
     input logic free_clk,                     // Clock always.                  Through two clock headers. For flops without second clock header built in.
     input logic free_l2clk,                   // Clock always.                  Through one clock header.  For flops with    second header built in.
 
+    output logic reset_delayed, // Reset detection
+
     input logic lsu_fastint_stall_any,        // needed by lsu for 2nd pass of dma with ecc correction, stall next cycle
 
     output logic dec_extint_stall,  // Stall on external interrupt
@@ -287,15 +289,17 @@ module el2_dec_wrapper
 `endif
 
     // feature disable from mfdc
-    output logic dec_tlu_external_ldfwd_disable,  // disable external load forwarding
-    output logic dec_tlu_sideeffect_posted_disable,  // disable posted stores to side-effect address
-    output logic dec_tlu_core_ecc_disable,  // disable core ECC
-    output logic dec_tlu_bpred_disable,  // disable branch prediction
-    output logic dec_tlu_wb_coalescing_disable,  // disable writebuffer coalescing
-    output logic [2:0] dec_tlu_dma_qos_prty,  // DMA QoS priority coming from MFDC [18:16]
+    output logic dec_tlu_external_ldfwd_disable,    // disable external load forwarding
+    output logic dec_tlu_sideeffect_posted_disable, // disable posted stores to side-effect address
+    output logic dec_tlu_core_ecc_disable,          // disable core ECC
+    output logic dec_tlu_dccm_wr_readback_disable,  // disable DCCM write-readback check
+    output logic dec_tlu_bpred_disable,             // disable branch prediction
+    output logic dec_tlu_wb_coalescing_disable,     // disable writebuffer coalescing
+    output logic [2:0] dec_tlu_dma_qos_prty,        // DMA QoS priority coming from MFDC [18:16]
 
     // clock gating overrides from mcgc
     output logic dec_tlu_misc_clk_override,   // override misc clock domain gating
+    output logic dec_tlu_dec_clk_override,
     output logic dec_tlu_ifu_clk_override,    // override fetch clock domain gating
     output logic dec_tlu_lsu_clk_override,    // override load/store clock domain gating
     output logic dec_tlu_bus_clk_override,    // override bus clock domain gating
@@ -303,6 +307,40 @@ module el2_dec_wrapper
     output logic dec_tlu_picio_clk_override,  // override PICIO clock domain gating
     output logic dec_tlu_dccm_clk_override,   // override DCCM clock domain gating
     output logic dec_tlu_icm_clk_override,    // override ICCM clock domain gating
+
+    input  logic        recovery_gpr_en,     // Enable the GPR state recovery
+    input  logic        recovery_gpr_wen,    // GPR recovery backdoor write enable
+    input  logic [ 4:0] recovery_gpr_wraddr, // GPR recovery backdoor write address
+    input  logic [31:0] recovery_gpr_wrdata, // GPR recovery backdoor write data
+    input  logic [ 4:0] recovery_gpr_rdaddr, // GPR recovery backdoor read address
+    output logic [31:0] recovery_gpr_rddata, // GPR recovery backdoor read data
+
+    input  logic        recovery_csr_en,     // Enable the CSR state recovery backdoor
+    input  logic        recovery_csr_wen,    // CSR recovery backdoor write enable
+    input  logic [11:0] recovery_csr_wraddr, // CSR recovery backdoor write address
+    input  logic [31:0] recovery_csr_wrdata, // CSR recovery backdoor write data
+    input  logic [11:0] recovery_csr_rdaddr, // CSR recovery backdoor read address
+    output logic [31:0] recovery_csr_rddata, // CSR recovery backdoor read data
+
+    output logic        dec_csr_wen_r_mod_tmr,  // csr write enable at wb
+    output logic [11:0] dec_csr_wraddr_r_tmr,   // write address for csr
+    output logic [31:0] dec_csr_wrdata_r_tmr,   // csr write data at wb
+
+    output logic csr_mitctl0_tmr,
+    output logic csr_mitctl1_tmr,
+    output logic csr_mitb0_tmr,
+    output logic csr_mitb1_tmr,
+    output logic csr_mitcnt0_tmr,
+    output logic csr_mitcnt1_tmr,
+
+    output logic dec_pause_state_tmr,          // Paused
+    output logic dec_tlu_pmu_fw_halted_tmr,    // pmu/fw halted
+    output logic internal_dbg_halt_timers_tmr, // debug halted
+
+    input  logic [31:0] dec_timer_rddata_d_tmr, // timer CSR read data
+    input  logic        dec_timer_read_d_tmr,   // timer CSR address match
+    input  logic        dec_timer_t0_pulse_tmr, // timer0 int
+    input  logic        dec_timer_t1_pulse_tmr, // timer1 int
 
     output logic dec_tlu_i0_commit_cmt,  // committed i0 instruction
     // Excluding scan_mode from coverage as its usage is determined by the integrator of the VeeR core.
@@ -329,5 +367,23 @@ module el2_dec_wrapper
   assign i0_brp = '0;
   assign lsu_error_pkt_r = '0;
 
-  el2_dec dut (.*);
+`ifdef RV_TRIPLE_MODULAR_REDUNDANCY_ENABLE
+  logic [31:1] dec_tlu_npc;
+  logic        recovery_pause_write;
+  logic [31:0] recovery_pause_rddata;
+  logic        recovery_pause_state_rddata;
+  logic [31:0] recovery_pause_wrdata;
+  logic        recovery_pause_state_wrdata;
+  logic        recovery_priv_mode_rddata;
+  logic        recovery_priv_mode_write;
+  logic        recovery_priv_mode_wrdata;
+`endif
+
+  el2_dec dut (
+`ifdef RV_TRIPLE_MODULAR_REDUNDANCY_ENABLE
+    .recovery_gpr_en(el2_mubi_pkg::mubi_from_bool(recovery_gpr_en)),
+    .recovery_csr_en(el2_mubi_pkg::mubi_from_bool(recovery_csr_en)),
+`endif
+    .*
+  );
 endmodule

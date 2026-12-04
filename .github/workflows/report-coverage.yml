@@ -2,6 +2,10 @@ name: Coverage report
 
 on:
   workflow_call:
+    inputs:
+      run_custom:
+        type: boolean
+        default: true
 
 defaults:
   run:
@@ -11,11 +15,12 @@ jobs:
   merge-verilator-reports:
     name: Merge Verilator info data
     runs-on: ubuntu-24.04
-    container: ghcr.io/antmicro/cores-veer-el2:20250411084921
+    container: ghcr.io/antmicro/cores-veer-el2:20261118
     env:
       DEBIAN_FRONTEND: "noninteractive"
+      DCLS_ENABLE: "1"
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
@@ -52,29 +57,23 @@ jobs:
 
   custom-coverage-reports:
     name: Custom coverage reports
+    if: inputs.run_custom
     runs-on: [ self-hosted, Linux, X64, gcp-custom-runners ]
-    container: centos:8
+    container: antmicro/centos-dev-tools
     env:
       GHA_EXTERNAL_DISK: additional-tools
       GHA_SA: gh-sa-veer-uploader
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Set secrets version
-        run: echo "SECRETS_VERSION=`cat .github/scripts/secrets_version`" >> $GITHUB_ENV
-
       - name: Prepare Environment
-        run: _secret_combined_${{ env.SECRETS_VERSION }}
-        env:
-          SECRET_NAME: _secret_prepare_env
+        run: _secret_prepare_env:7
 
       - name: Generate custom reports
-        run: _secret_combined_${{ env.SECRETS_VERSION }}
-        env:
-          SECRET_NAME: _secret_custom_report
+        run: _secret_custom_report:70
 
       - name: Pack artifacts
         uses: actions/upload-artifact@v4
@@ -89,21 +88,17 @@ jobs:
     needs: [merge-verilator-reports, custom-coverage-reports]
     env:
       DEBIAN_FRONTEND: noninteractive
+      DCLS_ENABLE: "1"
       GHA_EXTERNAL_DISK: additional-tools
       GHA_SA: gh-sa-veer-uploader
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Set secrets version
-        run: echo "SECRETS_VERSION=`cat .github/scripts/secrets_version`" >> $GITHUB_ENV
-
       - name: Extract custom coverage
-        run: _secret_combined_${{ env.SECRETS_VERSION }}
-        env:
-          SECRET_NAME: _secret_extract_custom_coverage
+        run: _secret_extract_custom_coverage:6
 
       - name: Setup info-process
         run: .github/scripts/info_process_setup.sh

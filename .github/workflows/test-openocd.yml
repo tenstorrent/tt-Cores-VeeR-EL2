@@ -2,6 +2,10 @@ name: Test-OpenOCD
 
 on:
   workflow_call:
+    inputs:
+      run_custom:
+        type: boolean
+        default: true
 
 defaults:
   run:
@@ -11,7 +15,7 @@ jobs:
   tests:
     name: Run OpenOCD tests
     runs-on: ubuntu-24.04
-    container: ghcr.io/antmicro/cores-veer-el2:20250411084921
+    container: ghcr.io/antmicro/cores-veer-el2:20261118
     strategy:
       fail-fast: false
       matrix:
@@ -22,15 +26,6 @@ jobs:
       CCACHE_DIR: "/opt/openocd-tests/.cache/"
 
     steps:
-      - name: Install utils
-        run: |
-          sudo apt -qqy update && sudo apt -qqy --no-install-recommends install \
-             ccache ninja-build gcc-riscv64-unknown-elf
-          pip3 install meson
-          wget https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/2024.09.03/riscv64-elf-ubuntu-22.04-gcc-nightly-2024.09.03-nightly.tar.gz
-          tar -xzf riscv64-elf-ubuntu-22.04-gcc-nightly-2024.09.03-nightly.tar.gz
-          mv riscv /opt/
-
       - name: Setup Cache Metadata
         id: cache_metadata
         run: |
@@ -44,20 +39,21 @@ jobs:
           echo "cache_test_key=$cache_test_key" | tee -a "$GITHUB_ENV"
 
       - name: Setup repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Install coverage dependencies
+      - name: Install dependencies
         run: |
+          sudo apt -qqy update && sudo apt -qqy install iproute2
           python3 -m venv .venv
           source .venv/bin/activate
+          pip install -r requirements.txt
           pip install -r .github/scripts/requirements-coverage.txt
           echo "PATH=$PATH" >> $GITHUB_ENV
 
       - name: Build verilated simulation
         run: |
-          export PATH=/opt/verilator/bin:/opt/openocd/bin:$PATH
           export RV_ROOT=$(pwd)
           mkdir run
           make -C run -f ${RV_ROOT}/tools/Makefile verilator-build program.hex TEST=infinite_loop \
@@ -70,8 +66,6 @@ jobs:
 
       - name: Test with GDB-test (register access, memory access, breakpoints)
         run: |
-          # TODO GDB is in /opt/riscv and a separate toolchain is installed with apt. Make this better.
-          export PATH=/opt/riscv/bin:/opt/verilator/bin:/opt/openocd/bin:$PATH
           export RV_ROOT=$(pwd)
           mkdir gdb_test
           make -C gdb_test -f ${RV_ROOT}/tools/Makefile verilator-build program.hex TEST=infinite_loop \
@@ -80,9 +74,23 @@ jobs:
           ${RV_ROOT}/.github/scripts/gdb_test.sh
           pkill openocd || true
 
+      - name: Test ICCM/DCCM access with DCLS + address-XOR
+        run: |
+          export RV_ROOT=$(pwd)
+          mkdir tcm_xor
+          make -C tcm_xor -f ${RV_ROOT}/tools/Makefile verilator-build program.hex TEST=infinite_loop \
+            CONF_PARAMS="-set build_${{ matrix.bus }} -set openocd_test -set lockstep_enable=1 -set lockstep_regfile_enable=1 -set lockstep_delay=0 -set iccm_addr_xor=1 -set dccm_addr_xor=1 -set dccm_wr_readback=1" \
+            COVERAGE=${{ matrix.coverage }} -j$(nproc)
+          cd tcm_xor
+          for script in iccm_access.tcl dccm_access.tcl; do
+            ${RV_ROOT}/.github/scripts/openocd_test.sh \
+              -f ${RV_ROOT}/testbench/openocd_scripts/verilator-rst.cfg \
+              -f ${RV_ROOT}/testbench/openocd_scripts/${script}
+            pkill openocd || true
+          done
+
       - name: Prepare coverage data
         run: |
-          export PATH=/opt/verilator/bin:$PATH
           export RV_ROOT=$(pwd)
 
           mkdir -p results
@@ -107,8 +115,9 @@ jobs:
 
   custom-openocd-tests:
     name: Run Custom OpenOCD tests
+    if: inputs.run_custom
     runs-on: [ self-hosted, Linux, X64, gcp-custom-runners ]
-    container: centos:8
+    container: antmicro/centos-dev-tools
     strategy:
       fail-fast: false
       matrix:
@@ -117,15 +126,11 @@ jobs:
       GHA_EXTERNAL_DISK: additional-tools
       GHA_SA: gh-sa-veer-uploader
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Set secrets version
-        run: echo "SECRETS_VERSION=`cat .github/scripts/secrets_version`" >> $GITHUB_ENV
-
       - name: Run tests
-        run: _secret_combined_${{ env.SECRETS_VERSION }}
+        run: _secret_custom_openocd_tests:16
         env:
-          SECRET_NAME: _secret_custom_openocd_tests
           BUS: ${{ matrix.bus }}

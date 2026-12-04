@@ -26,9 +26,14 @@ else
 fi
 
 # Source path transformations are needed before merging to have matching paths in `.desc` files.
-find info_files_$SIM -name '*.info' -exec info-process transform \
+# Restrict RTL code coverage (line, branch, cond, toggle) to design/, and include testbench/coverage/ only for fcov.
+find info_files_$SIM -name '*.info' ! -name '*_fcov.info' -exec info-process transform \
     --strip-file-prefix '.*Cores-VeeR-EL2/' \
     --filter 'design/' $_filter_out \
+    {} \;
+find info_files_$SIM -name '*_fcov.info' -exec info-process transform \
+    --strip-file-prefix '.*Cores-VeeR-EL2/' \
+    --filter '(design/|testbench/coverage/)' $_filter_out \
     {} \;
 
 if [ $SIM = verilator ]
@@ -43,7 +48,7 @@ then
     done
 fi
 
-for TYPE in branch line toggle cond
+for TYPE in branch line toggle cond fcov
 do
     _sort_opt=''
     _transform_extra_opts=''
@@ -53,9 +58,17 @@ do
         _transform_extra_opts='--set-block-ids --add-two-way-toggles --add-missing-brda-entries'
     fi
 
+    # The nullglob check ensures the loop does not fail when SIM=v if custom VCS .info artifacts do not have *_fcov.info files
+    shopt -s nullglob
+    type_files=(info_files_$SIM/*_${TYPE}.info)
+    shopt -u nullglob
+    if [ ${#type_files[@]} -eq 0 ]; then
+        continue
+    fi
+
     info-process merge --output coverage_${TYPE}_$SIM.info $_sort_opt \
         --test-list tests_${TYPE}_$SIM.desc --test-list-strip coverage_,_$TYPE.info \
-        info_files_$SIM/*_$TYPE.info
+        "${type_files[@]}"
 
     info-process transform --normalize-hit-counts $_transform_extra_opts coverage_${TYPE}_$SIM.info
 done
@@ -79,6 +92,7 @@ cat <<END >config.json
   "branch": "$BRANCH",
   "repo": "cores-veer-el2",
   "timestamp": "`date +"%Y-%m-%dT%H:%M:%S.%3N%z"`",
+  "table_coverage": "fcov",
   "additional": {
     "db_count": "$DB_COUNT",
     "run_id": "$GITHUB_RUN_ID"

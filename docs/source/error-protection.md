@@ -249,6 +249,70 @@ General comments:
 [^fn-error-protection-6]: For load/store accesses, the corrected data is written back to the DCCM and counted only if the load/store instruction retires (i.e., access is non-speculative and has no exception).
 [^fn-error-protection-7]: For non-speculative accesses only.
 
+## DCCM Address Infection
+
+When the DCCM address-XOR infection feature is enabled (`RV_DCCM_ADDR_XOR`, which requires [Dual-Core Lock-Step](dual-core-lock-step.md) / `RV_LOCKSTEP_ENABLE`), the DCCM write address is XORed into the data that gets stored into the DCCM.
+On a read, the DCCM read address is XORed on the data read from the DCCM.
+If both addresses match, the plain data is retrieved.
+
+If the read address does not match the write address (e.g., caused by a fault injection attack), the address does not cancel.
+As after the read XOR the ECC check happens, the mismatch is detected as an ECC error.
+
+Firmware or backdoor loaders that write the DCCM directly must apply the same address XOR.
+
+## DCCM Write Readback Check
+
+When the DCCM write-readback check is built in (`RV_DCCM_WR_READBACK`, independent of [Dual-Core Lock-Step](dual-core-lock-step.md) / `RV_LOCKSTEP_ENABLE`) and not disabled at runtime (`dwrd` bit in [mfdc](core-control.md#feature-disable-control-register-mfdc), enabled by default like every other `mfdc` feature), every core-store write that commits to the DCCM is checked against the data that was written.
+
+Only core-store writes (drained from the store buffer) are covered. DMA writes and ECC single-bit-correction write-backs are not checked by this mechanism.
+
+Reads are never stalled or delayed by this check, under any circumstance. If a real read that would use the DCCM port anyway happens to target the pending check's address, its own result is reused to complete the check for free.
+Otherwise, the check opportunistically steals the DCCM port on any cycle where nothing else wants to read.
+This is possible only because new DCCM writes are held off for as long as one check remains outstanding, and only one check is ever outstanding at a time.
+ECC single-bit-correction write-backs are not held off, but they are always preceded by a matching read that the check would already have snooped.
+
+Because reads are never delayed to force a check to complete, a check's completion time is not bounded: under a sustained stream of reads that never touches the pending address and never leaves a fully read-idle cycle, a check can in principle remain outstanding indefinitely.
+Deferred writes simply accumulate in the existing 4-entry store buffer.
+Once it fills, new stores stall via its own pre-existing `lsu_stbuf_full_any` capacity backpressure rather than through any new mechanism specific to this feature.
+Store throughput degrades gracefully under sustained store pressure instead of being cut on every store.
+
+A mismatch is reported on the `dccm_write_readback_error` output pin.
+Unlike the ECC error pins, this is not tied into a CSR or interrupt, it is left to the SoC integrator to decide how to handle it.
+
+The address and the actual (corrupted) data of the first such mismatch since the last clear are latched and made available for inspection over [DMI](debugging.md#dccm-write-readback-fault-status-register-dccm_wr_rdbk_status).
+
+## ICache Address Infection
+
+When the ICache address-XOR infection feature is enabled (`RV_ICACHE_ADDR_XOR`, which requires [Dual-Core Lock-Step](dual-core-lock-step.md) / `RV_LOCKSTEP_ENABLE`), the ICache cache line address is XORed into the data that gets stored into the ICache.
+On a read, the ICache fetch cache line address is XORed on the data read from the ICache.
+If both addresses match, the plain data is retrieved.
+
+If the read address does not match the write address (e.g., caused by a fault injection attack), the address does not cancel.
+As after the read XOR the ECC (or parity, depending on configuration) check happens, the mismatch is detected as an ECC/parity error.
+The cache line is then invalidated and the instruction is refetched from SoC memory.
+Moreover, the ICache error counter ([micect](#i-cache-error-counterthreshold-register-micect)) is incremented.
+
+For the address used by the XOR, only the cache line address is used.
+With this, the XOR mask is constant across a cache line.
+Hence, address mismatches within a cache line cannot be detected, because the entire line is fetched at once.
+
+The debug/diagnostic cache-write path (`dec_tlu_ic_diag_pkt`) does not apply the XOR.
+Hence, a debugger that writes to the iCache needs to apply the XOR itself.
+Debug reads return XOR-scrambled data and must be un-XORed with the same line address.
+
+## ICCM Address Infection
+
+Optionally (build argument `iccm_addr_xor`), the ICCM write word address is XORed into the data that gets stored into the ICCM.
+On a read, the ICCM read word address is XORed on the fetched data from ICCM.
+If both addresses match, the plain data is retrieved.
+
+If the read address does not match the write address, the address does not cancel.
+As after the read XOR the ECC check happens, the mismatch is detected by an ECC error.
+In addition, as the data is garbled, the instruction is corrupted as well.
+
+Note that the XOR happens within the [Dual-Core Lock-Step](dual-core-lock-step.md) domain.
+Firmware or backdoor loaders that write the ICCM directly must apply the same address XOR.
+
 ## Core Error Counter/Threshold Registers
 
 A summary of platform-specific core error counter/threshold control/status registers in CSR space:
