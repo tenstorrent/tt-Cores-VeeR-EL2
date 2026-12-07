@@ -88,8 +88,6 @@ async def initialize(dut):
     dut.ic_rd_data.value = 0
     dut.ic_debug_rd_data.value = 0
     dut.ictag_debug_rd_data.value = 0
-    dut.ic_eccerr.value = 0
-    dut.ic_parerr.value = 0
     dut.ic_rd_hit.value = 0
     dut.ic_tag_perr.value = 0
     dut.iccm_rd_data.value = 0

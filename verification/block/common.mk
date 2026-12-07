@@ -9,7 +9,7 @@ WAVES           ?= 1
 
 # Paths
 CURDIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-CFGDIR := $(abspath $(CURDIR)/snapshots/default)
+CFGDIR ?= $(abspath $(TEST_DIR)/snapshots/default)
 CONFIG := $(abspath $(CURDIR)/../../configs)
 
 # Set pythonpath so that tests can access common modules
@@ -47,6 +47,13 @@ ifeq ($(SIM), verilator)
     EXTRA_ARGS   += $(VERILATOR_COVERAGE)
     EXTRA_ARGS   += -I$(CFGDIR) -Wno-DECLFILENAME
 
+    # Expose the FCOV-guarded covergroup interfaces.
+    ifneq ("$(filter all functional,$(COVERAGE_TYPE))","")
+        COMPILE_ARGS += -DFCOV=1
+    endif
+
+    PLUSARGS     += --trace
+
     # Include test specific Verilator config if it exists
     ifneq ("$(wildcard $(TEST_DIR)/config.vlt)","")
         COMPILE_ARGS += $(TEST_DIR)/config.vlt
@@ -59,7 +66,7 @@ else ifeq ($(SIM), vcs)
     ifneq ($(CM_FILE),)
         EXTRA_ARGS += -cm_hier $(TEST_DIR)/$(CM_FILE)
     endif
-    EXTRA_ARGS += +incdir+$(CFGDIR) +incdir+$(SRCDIR)/include -assert svaext -cm line+cond+fsm+tgl+branch +vcs+lic+wait
+    EXTRA_ARGS += +define+FCOV +incdir+$(CFGDIR) +incdir+$(SRCDIR)/include -assert svaext -cm line+cond+fsm+tgl+branch -cg_coverage_control=1 +vcs+lic+wait
 endif
 
 # Produces verilog.dump VCD file
@@ -79,16 +86,21 @@ endif
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-ifeq ($(PMP_TEST),)
-    EXTRA_CONFIG_OPTS = ""
-else
-    EXTRA_CONFIG_OPTS = "-set=pmp_entries=64"
+EXTRA_CONFIG_OPTS ?= ""
+
+ifneq ($(PMP_TEST),)
+    EXTRA_CONFIG_OPTS += "-set=pmp_entries=64"
 endif
 
 ifneq ($(DEC_TEST),)
     EXTRA_CONFIG_OPTS += "-set=fast_interrupt_redirect=0"
 endif
 
+ifneq ($(TMR_ENABLE),)
+    EXTRA_CONFIG_OPTS += "-set=triple_modular_redundancy_enable=1"
+endif
+
 # Rules for generating VeeR config
 $(CFGDIR)/common_defines.vh:
-	cd $(CURDIR) && $(CONFIG)/veer.config -fpga_optimize=0 $(EXTRA_CONFIG_OPTS) $(EXTRA_VEER_CONFIG)
+	mkdir -p $(CFGDIR)/../..
+	cd $(CFGDIR)/../.. && $(CONFIG)/veer.config -fpga_optimize=0 $(EXTRA_CONFIG_OPTS) $(EXTRA_VEER_CONFIG)

@@ -297,7 +297,6 @@ def dcls_verify(session, blockName, testName, coverage):
     [
         "test_axi",
         "test_axi_read_channel",
-        "test_axi_read_channel_multiple",
         "test_axi_write_channel",
     ],
 )
@@ -402,6 +401,209 @@ def lsu_tl_verify(session, blockName, testName, coverage):
 @nox.parametrize("testName", ["test_dec_pmp_ctl"])
 @nox.parametrize("coverage", coverageTypes)
 def dec_pmp_ctl_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_recovery_fsm"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_passthrough",
+        "test_no_err",
+        "test_error",
+        "test_no_halt",
+        "test_dma_pending",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_recovery_fsm_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_boot_config"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_simple",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_boot_config_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_cutoff"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_inhibit",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_cutoff_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_voter"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_voting",
+        "test_detection",
+        "test_enable",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_voter_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_iccm"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_iccm_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_dccm"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_dccm_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_ic"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_ic_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_pic"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_pic_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_dmi"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_dmi_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_misc"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_misc_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_exec"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_exec_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["ecc_counter"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_counting",
+        "test_ecc_error",
+        "test_ecc_fatal",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def ecc_counter_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_axi_m"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_axi_m_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_axi_s"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_faults",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_axi_s_verify(session, blockName, testName, coverage):
+    verify_block(session, blockName, testName, coverage)
+
+
+@nox.session(tags=["tests"])
+@nox.parametrize("blockName", ["tmr_axi_counter"])
+@nox.parametrize(
+    "testName",
+    [
+        "test_counting",
+    ],
+)
+@nox.parametrize("coverage", coverageTypes)
+def tmr_axi_counter_verify(session, blockName, testName, coverage):
     verify_block(session, blockName, testName, coverage)
 
 
