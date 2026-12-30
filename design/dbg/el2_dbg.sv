@@ -280,7 +280,10 @@ import el2_pkg::*;
    logic [2:0]        sb_axi_size;
 
    logic              dbg_dm_rst_l;
-   logic              rst_l_sync;
+   logic              rst_l_sync, rst_l_sync_q;
+
+   logic              ndmreset_halt_start, ndmreset_halt_pend, ndmreset_halt_req_ns, ndmreset_halt_req;
+   logic              ndmreset_core_rst, ndmreset_core_rst_set;
 
    //clken
    logic              dbg_free_clken;
@@ -291,7 +294,7 @@ import el2_pkg::*;
 
    // clocking
    // used for the abstract commands.
-   assign dbg_free_clken  = dmi_reg_en | execute_command | (dbg_state != IDLE) | dbg_state_en | dec_tlu_dbg_halted | dec_tlu_mpc_halted_only | dec_tlu_debug_mode | dbg_halt_req | clk_override;
+   assign dbg_free_clken  = dmi_reg_en | execute_command | (dbg_state != IDLE) | dbg_state_en | dec_tlu_dbg_halted | dec_tlu_mpc_halted_only | dec_tlu_debug_mode | dbg_halt_req | dmcontrol_reg[1] | ndmreset_halt_pend | ndmreset_core_rst | clk_override;
 
    // used for the system bus
    assign sb_free_clken = dmi_reg_en | execute_command | sb_state_en | (sb_state != SBIDLE) | clk_override;
@@ -303,10 +306,29 @@ import el2_pkg::*;
 
    // Reset logic
    assign dbg_dm_rst_l = dbg_rst_l & (dmcontrol_reg[0] | scan_mode);
-   assign dbg_core_rst_l = ~dmcontrol_reg[1] | scan_mode;
+   assign dbg_core_rst_l = ~ndmreset_core_rst | scan_mode;
+
+   // ndmreset first halts the core, so that the core reset cuts no AXI access of the core's own ports or of
+   // an abstract memory command: a halted core has none in flight on its LSU and IFU ports, and the reset also
+   // waits for such a command that is on the system bus. The exceptions are a forced halt (mfdht) and an MPC
+   // run request that overtakes an MPC halt. The wait has no limit, and a write of ndmreset = 0 does not end it.
+   // The core holds the halt request until it halts, and a core reset drops it, so it is sent again when the
+   // core leaves reset. It is one clock wide, as dbg_halt_req must be, and it is not sent on the clock after
+   // the haltreq pulse of a dmcontrol write.
+   assign ndmreset_halt_start   = dmcontrol_reg[1] & ~ndmreset_core_rst & ~ndmreset_halt_pend & rst_l_sync;
+   assign ndmreset_halt_req_ns  = (ndmreset_halt_start | (ndmreset_halt_pend & rst_l_sync & ~rst_l_sync_q)) &
+                                  ~(dmcontrol_wren_Q & dmcontrol_reg[31]);
+   assign ndmreset_core_rst_set = ndmreset_halt_pend & dec_tlu_dbg_halted & ~sb_abmem_cmd_pending;
+
+   rvdff  #(1) ndmreset_halt_pend_ff (.din((ndmreset_halt_pend | ndmreset_halt_start) & ~ndmreset_core_rst_set),
+                                      .dout(ndmreset_halt_pend), .rst_l(dbg_dm_rst_l), .clk(dbg_free_clk));
+   rvdff  #(1) ndmreset_halt_req_ff  (.din(ndmreset_halt_req_ns), .dout(ndmreset_halt_req), .rst_l(dbg_dm_rst_l), .clk(dbg_free_clk));
+   rvdffs #(1) ndmreset_core_rst_ff  (.din(ndmreset_core_rst_set), .en(ndmreset_core_rst_set | ~dmcontrol_reg[1]),
+                                      .dout(ndmreset_core_rst), .rst_l(dbg_rst_l), .clk(dbg_free_clk));  // not dbg_dm_rst_l: dmactive = 0 must not cut the reset below one clock
 
    // synchronize the rst
    rvsyncss #(1) rstl_syncff (.din(rst_l), .dout(rst_l_sync), .clk(free_clk), .rst_l(dbg_rst_l));
+   rvdff    #(1) rstl_sync_qff (.din(rst_l_sync), .dout(rst_l_sync_q), .clk(free_clk), .rst_l(dbg_rst_l));
 
    // system bus register
    // sbcs[31:29], sbcs - [22]:sbbusyerror, [21]: sbbusy, [20]:sbreadonaddr, [19:17]:sbaccess, [16]:sbautoincrement, [15]:sbreadondata, [14:12]:sberror, sbsize=32, 128=0, 64/32/16/8 are legal
@@ -399,7 +421,7 @@ import el2_pkg::*;
    assign dmstatus_haveresetn_wren  = (dmi_reg_addr == 7'h10) & dmi_reg_wdata[28] & dmi_reg_en & dmi_reg_wr_en & dmcontrol_reg[0];   // clear the havereset
    assign dmstatus_havereset        = ~dmstatus_haveresetn;
 
-   assign dmstatus_unavail = dmcontrol_reg[1] | ~rst_l_sync;
+   assign dmstatus_unavail = dmcontrol_reg[1] | ndmreset_halt_pend | ~rst_l_sync;
    assign dmstatus_running = ~(dmstatus_unavail | dmstatus_halted);
 
    rvdffs  #(1) dmstatus_resumeack_reg  (.din(dmstatus_resumeack_din), .dout(dmstatus_resumeack), .en(dmstatus_resumeack_wren), .rst_l(dbg_dm_rst_l), .clk(dbg_free_clk));
@@ -493,7 +515,7 @@ import el2_pkg::*;
       dbg_state_en            = 1'b0;
       abstractcs_busy_wren    = 1'b0;
       abstractcs_busy_din     = 1'b0;
-      dbg_halt_req            = dmcontrol_wren_Q & dmcontrol_reg[31];      // single pulse output to the core. Need to drive every time this register is written since core might be halted due to MPC
+      dbg_halt_req            = (dmcontrol_wren_Q & dmcontrol_reg[31]) | ndmreset_halt_req;        // single pulse output to the core. Need to drive every time this register is written since core might be halted due to MPC
       dbg_resume_req          = 1'b0;                                      // single pulse output to the core
       dbg_sb_bus_error        = 1'b0;
       data0_reg_wren2         = 1'b0;
@@ -506,7 +528,7 @@ import el2_pkg::*;
             IDLE: begin
                      dbg_nxtstate         = (dmstatus_reg[9] | dec_tlu_mpc_halted_only) ? HALTED : HALTING;         // initiate the halt command to the core
                      dbg_state_en         = dmcontrol_reg[31] | dmstatus_reg[9] | dec_tlu_mpc_halted_only;      // when the jtag writes the halt bit in the DM register, OR when the status indicates H
-                     dbg_halt_req         = dmcontrol_reg[31];               // only when jtag has written the halt_req bit in the control. Removed debug mode qualification during MPC changes
+                     dbg_halt_req         = dmcontrol_reg[31] | ndmreset_halt_req;                 // only when jtag has written the halt_req bit in the control. Removed debug mode qualification during MPC changes
             end
             HALTING : begin
                      dbg_nxtstate         = HALTED;                                 // Goto HALTED once the core sends an ACK
